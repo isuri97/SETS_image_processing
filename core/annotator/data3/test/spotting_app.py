@@ -2011,9 +2011,8 @@ def verdict_text(k: Check | None) -> str:
 
 
 def origin_tag(word: dict) -> str:
-    """Marks words the spotting did not cluster itself (added by hand on the
-    Kraken page)."""
-    return "" if word.get("origin", "spotting") == "spotting" else " · ➕ added by hand"
+    o = word.get("origin", "spotting")
+    return {"spotting": "", "vlm": " · 🤖 added by VLM"}.get(o, " · ➕ added by hand")
 
 
 def targets_of(ann: Annotation, exclude: str) -> dict[str, str]:
@@ -2330,6 +2329,8 @@ def main() -> None:
     checks = check(ann, T, mu, sd, load_edges(S["edges"]), margin, fit_z, WIDTH_RATIO)
 
     deepseek_settings()
+    import vlm_recall as vr
+    vr.recall_panel(stem, get_ann, T, mu, sd, words, rgb)
     if len(paths) > 1:
         cross = sum(1 for cid, c in ann.clusters.items() if c["status"] != "merged"
                     and len({words[w]["page"] for w in ann.members(cid) if w in words}) > 1)
@@ -2337,8 +2338,9 @@ def main() -> None:
     cid = sidebar(stem, ann, checks)
     export_panel(stem, ann, words)
 
-    tab_ann, tab_pages, tab_lines = st.tabs(["Annotate clusters", "Pages: clusters",
-                                             "Pages: lines & brackets (Kraken)"])
+    tab_ann, tab_pages, tab_lines, tab_vlm = st.tabs(["Annotate clusters", "Pages: clusters",
+                                                      "Pages: lines & brackets (Kraken)",
+                                                      "VLM recall review"])
     with tab_ann:
         if cid is not None:
             cluster_view(stem, ann, cid, checks, words, rgb, {})
@@ -2389,6 +2391,7 @@ def main() -> None:
         else:
             st.caption("Lines, bracket groups and labels from Kraken (optional, slow).")
 
-
+    with tab_vlm:
+        vr.review_view(stem, get_ann, words, rgb)
 if __name__ == "__main__":        # streamlit runs the file as __main__; importing it
     main()                        # (e.g. from check_spotting_app.py) does not start the UI
