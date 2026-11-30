@@ -880,3 +880,5 @@ def new_clusters_view(stem: str, get_ann, rgb: dict) -> None:
             else:
                 b1.button("Create cluster", key=f"vr_pn_{p['id']}", type="primary",
                           on_click=create_proposal, args=(stem, get_ann, p, who, None))
+
+
