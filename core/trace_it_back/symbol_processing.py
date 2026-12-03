@@ -41,7 +41,7 @@ for d in MODULE_DIRS:
     sys.path.insert(0, str(PROJECT_DIR / d))
 
 from braces import detect_braces  # noqa: E402
-from export import LINE_FIELDS, LINK_FIELDS, line_row, link_row, write_csv  # noqa: E402
+from export import LINE_FIELDS, LINK_FIELDS, add_relationship, line_row, link_row, write_csv  # noqa: E402
 from kraken_seg import KLine, load_model, load_recogniser, read, segment  # noqa: E402
 from layout import gutter  # noqa: E402
 from link import Link, link_all  # noqa: E402
@@ -125,9 +125,10 @@ def run_all(files, model_path: str, rec_path: str, device: str) -> None:
         link_rows += [link_row(p["name"], lk, p["offset"]) for lk in p["links"]]
         line_rows += [line_row(p["name"], ln, p["offset"]) for ln in p["lines"]]
     bar.empty()
-    write_csv(run / "results" / "symbol_lines.csv", LINK_FIELDS, link_rows)
+    links_df = add_relationship(pd.DataFrame(link_rows, columns=LINK_FIELDS))  # + travel together
+    links_df.to_csv(run / "results" / "symbol_lines.csv", index=False)
     write_csv(run / "results" / "lines.csv", LINE_FIELDS, line_rows)
-    st.session_state.update(run=run, pages=pages, links_df=pd.DataFrame(link_rows, columns=LINK_FIELDS))
+    st.session_state.update(run=run, pages=pages, links_df=links_df)
 
 
 # --------------------------------------------------------------------------- #
@@ -226,7 +227,7 @@ def inspector(show_all: bool) -> None:
         st.markdown(legend(), unsafe_allow_html=True)
     with right:
         rows = df[(df["page"] == name) & (df["symbol_id"] == sid)]
-        st.dataframe(rows[["relation", "part_text", "line_text", "coverage", "line_id", "part_x", "part_y", "part_w", "part_h",
+        st.dataframe(rows[["relation", "relationship", "part_text", "line_text", "coverage", "line_id", "part_x", "part_y", "part_w", "part_h",
                            "line_x", "line_y", "line_w", "line_h"]], hide_index=True)
         st.caption("part_text: the words on the brace's side of the line; line_text: the whole "
                    "Kraken line. Coordinates are in the original photograph; full baselines "
