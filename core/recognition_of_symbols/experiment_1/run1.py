@@ -18,10 +18,13 @@ Pipeline
     braces.detect_braces curly braces, at pixel level
     shape                pixel comparison of every brace against the others
     marks.detect_marks   rules, slashes, dashes, circles, line fillers
-    layout.associate     lines grouped by each brace, and the note it points to
+    kraken_seg.segment   text lines (baseline + polygon), on the page with marks painted out
+    link.associate_kraken  Kraken lines grouped by each brace, and the note it points to
+                         (layout.associate, the ink-tracing version, if LINES = "ink")
 """
 from __future__ import annotations
 
+import functools
 
 import argparse
 import json
@@ -36,9 +39,11 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).parent / "src"))
 
 from braces import Brace, detect_braces  # noqa: E402
+from kraken_seg import load_model, segment  # noqa: E402
 from layout import BraceGroup, associate, gutter  # noqa: E402
+from link import associate_kraken  # noqa: E402
 from marks import detect_marks  # noqa: E402
-from preprocess import Page, load  # noqa: E402
+from preprocess1 import Page, load  # noqa: E402
 from shape import best_match, normalise  # noqa: E402
 from strokes import line_spacing, stroke_width  # noqa: E402
 
@@ -56,11 +61,28 @@ COLOURS = {
 }
 
 
+# text lines for the brace groups: "kraken" (Kraken baseline segmenter) or "ink" (layout.associate)
+LINES = "kraken"
+KRAKEN_MODEL = None    # path to a segmentation .mlmodel, or None for Kraken's default
+KRAKEN_DEVICE = "cpu"  # "cuda:0" or "mps" if available
+
+
+@functools.lru_cache(maxsize=1)
+def kraken_model():
+    """Loaded once per process, not once per page."""
+    return load_model(KRAKEN_MODEL)
+
+
 # --------------------------------------------------------------------------
 # detection
 # --------------------------------------------------------------------------
-def analyse(path: str) -> dict:
-    """Run every stage on one image and return the raw results."""
+def analyse(path: str, lines: str | None = None) -> dict:
+    """Run every stage on one image and return the raw results.
+
+    `lines` overrides the module setting LINES ("kraken" or "ink"). With
+    Kraken, the segmented lines are returned as well, under "lines".
+    """
+    lines = lines or LINES
     page = load(path)
     ls, sw = line_spacing(page.ink), stroke_width(page.ink)
     rejected: list = []
@@ -75,12 +97,17 @@ def analyse(path: str) -> dict:
         mark_mask |= m.mask
         if m.kind == "filler":
             filler_mask |= m.mask
-    groups = associate(braces, page.ink, ls, sw, exclude=mark_mask & ~filler_mask, fillers=filler_mask)
-    return {
+    res = {
         "page": page, "ls": ls, "sw": sw, "gutter": gx, "braces": braces, "marks": marks,
-        "groups": groups, "brace_mask": brace_mask, "mark_mask": mark_mask,
+        "brace_mask": brace_mask, "mark_mask": mark_mask, "lines": [],
         "rejected": [(kind, f, mask) for kind, ok, f, mask, _ in rejected if not ok],
     }
+    if lines == "kraken":
+        res["lines"] = segment(draw_text_only(res), kraken_model(), KRAKEN_DEVICE)  # marks painted out
+        res["groups"] = associate_kraken(braces, res["lines"], gx, page.ink.shape[1], ls)
+    else:
+        res["groups"] = associate(braces, page.ink, ls, sw, exclude=mark_mask & ~filler_mask, fillers=filler_mask)
+    return res
 
 
 def shape_scores(braces: list[np.ndarray], rejected: list[np.ndarray],
