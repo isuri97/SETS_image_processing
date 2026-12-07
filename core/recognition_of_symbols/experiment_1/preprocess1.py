@@ -148,6 +148,7 @@ class Page:
     ink: np.ndarray  # boolean ink mask used by every detector
     faint: np.ndarray  # more sensitive mask; keeps pale dry-pen strokes, and more noise
     contrast: np.ndarray  # float32 darkness of each pixel relative to the local paper (0 = paper)
+    offset: tuple[int, int] = (0, 0)  # (x, y) of the crop in the original photograph
 
 
 def load(path: str, faint_c: float = 6) -> Page:
@@ -155,7 +156,7 @@ def load(path: str, faint_c: float = 6) -> Page:
     bgr = cv2.imread(path)
     if bgr is None:
         raise FileNotFoundError(path)
-    crop, sheet, _ = crop_page(bgr)
+    crop, sheet, (ox, oy) = crop_page(bgr)
     ink = drop_border_touching(cut_fold(binarise(crop) & sheet))
     # the fold test is only reliable on the clean mask, so reuse its verdict
     gone = cv2.dilate(((binarise(crop) & sheet) & ~ink).astype(np.uint8), np.ones((9, 9), np.uint8)).astype(bool)
@@ -166,4 +167,4 @@ def load(path: str, faint_c: float = 6) -> Page:
         faint[:, cols.max() + 1 :] = False
     faint = drop_border_touching(faint) | ink
     contrast = 1.0 - flatten(crop.min(axis=2)).astype(np.float32) / 255.0
-    return Page(crop, ink, faint, contrast)
+    return Page(crop, ink, faint, contrast, (int(ox), int(oy)))

@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 import cv2
 import numpy as np
 
-from preprocess import Page
+from preprocess1 import Page
 from strokes import path_length
 
 Box = tuple[int, int, int, int]  # x, y, w, h
