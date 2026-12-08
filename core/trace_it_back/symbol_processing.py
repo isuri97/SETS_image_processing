@@ -326,3 +326,4 @@ if __name__ == "__main__":
         from streamlit.web import cli
         sys.argv = ["streamlit", "run", str(Path(__file__).resolve())]
         sys.exit(cli.main())
+

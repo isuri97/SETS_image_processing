@@ -303,3 +303,5 @@ def link_all(braces: list[Brace], marks: list[Mark], lines: list[KLine], gutter_
         else:
             links.append(link_mark(m, sid, lines, ls))
     return links
+
+
